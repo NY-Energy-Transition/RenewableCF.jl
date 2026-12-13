@@ -10,4 +10,5 @@ const REFERENCE = joinpath(@__DIR__, "reference")
     include("test_sites.jl")
     include("test_grid.jl")
     include("test_wind.jl")
+    include("test_solar.jl")
 end
