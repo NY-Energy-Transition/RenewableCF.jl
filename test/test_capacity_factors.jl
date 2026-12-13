@@ -1,4 +1,4 @@
-@testset "site table to sienna_ny series" begin
+@testset "site table to ACORN series" begin
     sites = site_table(DataFrame(name = ["gen_1", "gen_2", "gen_3"],
                                  kind = ["onshore_wind", "utility_pv", "distributed_pv"],
                                  latitude = [42.5, 42.5, 40.8], longitude = [-76.0, -76.0, -73.9]))
