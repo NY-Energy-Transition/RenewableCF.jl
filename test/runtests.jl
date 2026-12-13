@@ -1,0 +1,12 @@
+using RenewableCF
+using CSV
+using DataFrames
+using Dates
+using Test
+
+const REFERENCE = joinpath(@__DIR__, "reference")
+
+@testset "RenewableCF" begin
+    include("test_sites.jl")
+    include("test_grid.jl")
+end

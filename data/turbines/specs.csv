@@ -1,0 +1,10 @@
+name,group,rated_kw,hub_height_m,rotor_diameter_m,cut_out_m_s
+2020ATB_NREL_Reference_4MW_150,Onshore,4000,110,150,25
+2020ATB_NREL_Reference_5.5MW_175,Onshore,5500,120,175,25
+2020ATB_NREL_Reference_7MW_200,Onshore,7000,175,200,25
+2020ATB_NREL_Reference_12MW_214,Offshore,12000,136,214,25
+2020ATB_NREL_Reference_15MW_240,Offshore,15000,150,240,25
+2020ATB_NREL_Reference_18MW_263,Offshore,18000,156,263,25
+IEC_Class1_Normalized_Industry_Composite,Onshore,,,,
+IEC_Class2_Normalized_Industry_Composite,Onshore,,,,
+IEC_Class3_Normalized_Industry_Composite,Onshore,,,,
