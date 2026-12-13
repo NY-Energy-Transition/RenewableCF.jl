@@ -2,7 +2,7 @@
 
 RenewableCF.jl computes hourly capacity factors (output as a fraction of the plant's rating) of wind and solar
 photovoltaic (PV) plants from gridded weather data, and writes them in the series format of
-[sienna_ny](https://github.com/vsrikrish/sienna_ny), a production-cost model of the New York grid.
+[ACORN](https://github.com/NY-Energy-Transition/ACORN.jl), a production-cost model of the New York grid.
 
 ## Purpose
 
@@ -42,7 +42,7 @@ The package doesn't yet fit `speed_scale`, `speed_offset` or `ghi_scale`; a func
 generation is planned.
 
 `capacity_factors` computes the capacity factors of every site in a site table, and `write_sienna_series` writes them
-as sienna_ny's `wind_<year>.csv` or `solar_<year>.csv`: the year's 8,760 UTC hours with 29 February dropped, relabeled
+as ACORN's `wind_<year>.csv` or `solar_<year>.csv`: the year's 8,760 UTC hours with 29 February dropped, relabeled
 onto the 2019 calendar.
 
 ### Defaults
@@ -99,7 +99,7 @@ The parity tests' reference results (`test/reference/`) come from pvlib 0.16.1 a
 The package is not registered. Add it to a project from GitHub:
 
 ```
-julia --project=<your project> -e 'using Pkg; Pkg.add(url="https://github.com/vsrikrish/RenewableCF.jl")'
+julia --project=<your project> -e 'using Pkg; Pkg.add(url="https://github.com/NY-Energy-Transition/RenewableCF.jl")'
 ```
 
 or, to change it, from a local clone with `Pkg.develop(path="<path to the clone>")`.
@@ -154,7 +154,7 @@ uv run python -I write_solar_reference.py ../reference
 
 ## Contribution Guidelines
 
-Propose changes as pull requests to https://github.com/vsrikrish/RenewableCF.jl.
+Propose changes as pull requests to https://github.com/NY-Energy-Transition/RenewableCF.jl.
 
 ## API Reference
 
@@ -173,7 +173,7 @@ There is no separate API documentation. Each exported function has a docstring. 
 | `src/solar/pvsystem.jl` | cell temperature, DC output, inverter |
 | `src/solar/solar.jl` | the sun's position; a PV plant's capacity factors |
 | `src/capacity_factors.jl` | capacity factors of every site in a site table |
-| `src/sienna.jl` | sienna_ny's series format |
+| `src/sienna.jl` | ACORN's series format |
 
 RenewableCF.jl is released under the MIT license (`LICENSE`). The functions in `src/solar/` follow pvlib's
 implementations (BSD 3-Clause) closely, and the smoothing and the power and log laws follow windpowerlib's (MIT); their

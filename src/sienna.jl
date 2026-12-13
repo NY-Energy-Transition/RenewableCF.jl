@@ -1,4 +1,4 @@
-# Capacity factors in sienna_ny's series format.
+# Capacity factors in ACORN's series format.
 
 """
     standard_hours(year) -> Vector{DateTime}
@@ -13,7 +13,7 @@ end
 """
     write_sienna_series(path, cf, year; sites = nothing)
 
-Write the capacity factors `cf` (from [`capacity_factors`](@ref)) for weather year `year` as a sienna_ny series file,
+Write the capacity factors `cf` (from [`capacity_factors`](@ref)) for weather year `year` as an ACORN series file,
 such as `time_series/<climate>/wind_<year>.csv` or `solar_<year>.csv`: a `datetime` column with the year's 8,760
 standard hours ([`standard_hours`](@ref)) relabeled onto the 2019 calendar (`yyyy-mm-dd HH:MM:SS`), then one column
 per plant. `sites` picks and orders the plant columns (all of them by default). `cf` must hold every standard hour of
