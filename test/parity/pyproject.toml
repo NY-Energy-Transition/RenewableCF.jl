@@ -1,0 +1,9 @@
+[project]
+name = "renewablecf-parity"
+version = "0.0.0"
+description = "Reference implementations (pvlib, windpowerlib) for RenewableCF.jl's parity tests"
+requires-python = ">=3.12,<3.13"
+dependencies = ["pvlib", "windpowerlib", "pandas", "numpy"]
+
+[tool.uv]
+package = false

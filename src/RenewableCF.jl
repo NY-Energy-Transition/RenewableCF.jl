@@ -16,10 +16,15 @@ using SolarPosition: SolarPosition, Observer, SPA, solar_position
 using Statistics
 
 export KINDS, site_table, nearest_cells, haversine_km
-export PowerCurve, turbine_names, turbine_curve, power_fraction, smooth
+export PowerCurve, turbine_names, turbine_curve, power_fraction, smooth, fleet_curve
+export WindProfile, AtHubHeight, PowerLaw, TwoHeightPowerLaw, LogLaw, MoninObukhov, psi_m, hub_speed
+export air_density, density_corrected_speed, wind_capacity_factor
 
 include("sites.jl")
 include("grid.jl")
 include("wind/powercurve.jl")
+include("wind/profile.jl")
+include("wind/density.jl")
+include("wind/wind.jl")
 
 end
