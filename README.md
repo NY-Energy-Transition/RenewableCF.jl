@@ -174,5 +174,6 @@ There is no separate API documentation. Each exported function has a docstring. 
 | `src/capacity_factors.jl` | capacity factors of every site in a site table |
 | `src/sienna.jl` | sienna_ny's series format |
 
-The functions in `src/solar/` follow pvlib's implementations (BSD 3-Clause) closely, and the smoothing and the power
-and log laws follow windpowerlib's (MIT); their licenses are in `licenses/`, with the turbine-models license.
+RenewableCF.jl is released under the MIT license (`LICENSE`). The functions in `src/solar/` follow pvlib's
+implementations (BSD 3-Clause) closely, and the smoothing and the power and log laws follow windpowerlib's (MIT); their
+licenses are in `licenses/`, with the turbine-models license.
