@@ -2,8 +2,7 @@
 
 RenewableCF.jl computes hourly capacity factors (output as a fraction of the plant's rating) of wind and solar
 photovoltaic (PV) plants from gridded weather data, and writes them in the series format of
-[sienna_ny](https://github.com/vsrikrish/sienna_ny), a production-cost model of the New York grid. RenewableCF is a
-working name.
+[sienna_ny](https://github.com/vsrikrish/sienna_ny), a production-cost model of the New York grid.
 
 ## Purpose
 
@@ -97,11 +96,13 @@ The parity tests' reference results (`test/reference/`) come from pvlib 0.16.1 a
 
 ### Instructions
 
-Until the package has a GitHub repository, add it from a local clone:
+The package is not registered. Add it to a project from GitHub:
 
 ```
-julia --project=<your project> -e 'using Pkg; Pkg.develop(path="<path to RenewableCF.jl>")'
+julia --project=<your project> -e 'using Pkg; Pkg.add(url="https://github.com/vsrikrish/RenewableCF.jl")'
 ```
+
+or, to change it, from a local clone with `Pkg.develop(path="<path to the clone>")`.
 
 From this repository's root, `julia --project=. test/runtests.jl` runs the tests; `Pkg.test()` runs the same tests in
 a fresh environment.
@@ -153,7 +154,7 @@ uv run python -I write_solar_reference.py ../reference
 
 ## Contribution Guidelines
 
-Propose changes as pull requests once the package has a GitHub repository.
+Propose changes as pull requests to https://github.com/vsrikrish/RenewableCF.jl.
 
 ## API Reference
 
