@@ -38,8 +38,9 @@ the inverter are PVWatts version 5's (Dobos 2014); the other steps use the model
 7. Cell temperature by Faiman (2008), DC output by PVWatts' linear model less the site's losses, and the inverter's
    part-load efficiency and clipping at the AC rating.
 
-The package doesn't yet fit `speed_scale`, `speed_offset` or `ghi_scale`; a function that fits them to observed
-generation is planned.
+`fit_wind` and `fit_pv` fit `speed_scale`, `speed_offset` and `ghi_scale` to the observed generation of a fleet of
+plants, and `calibrate_wind` sets `speed_scale` and `speed_offset` for other wind sites from a fitted bias (see
+Calibration).
 
 `capacity_factors` computes the capacity factors of every site in a site table, and `write_sienna_series` writes them
 as ACORN's `wind_<year>.csv` or `solar_<year>.csv`: the year's 8,760 UTC hours with 29 February dropped, relabeled
@@ -131,6 +132,101 @@ Every weather table needs `time` (UTC) and, by kind of plant, these columns:
 - PV: `ghi` (W/m^2), `temperature` (K), `wind_speed` (m/s), and `dni` and `dhi` if available. For irradiance averaged
   over the hour ending at the time stamp, pass `sun_offset = Minute(-30)`.
 
+## Calibration
+
+Capacity factors from a reanalysis can be biased by tens of percent, by different amounts in different regions: Staffell
+and Pfenninger (2016, Energy 114:1224-1239, doi:10.1016/j.energy.2016.08.068) found that MERRA and MERRA-2 overestimate
+wind output by 50 % in northwest Europe and underestimate it by 30 % around the Mediterranean. The site table's
+calibration terms correct the weather before the power curve or the PV model: hub-height wind speed u becomes
+u' = max(a u + b, 0), with `speed_scale` a and `speed_offset` b (m/s), and GHI (with DNI and DHI, if the weather table
+has them) is multiplied by `ghi_scale`. The bound at 0 is this package's; it keeps the corrected speed non-negative when
+b is negative.
+
+Staffell and Pfenninger (section 3.2) assume that the error lies in the wind speeds rather than in their conversion to
+output. On that assumption, a wind correction fitted to an existing fleet carries over to sites with other turbines:
+`calibrate_wind` applies a fleet's bias ε to other wind sites and recomputes each site's b. On the matching assumption
+that the error lies in the irradiance, a fitted `ghi_scale` applies to other PV plants as it is. The package ships no
+fitted terms; they belong to the weather dataset and the region.
+
+`fit_wind` and `fit_pv` fit the terms to a fleet's observed generation. Each takes:
+- the fleet's site table, all of one kind of plant;
+- each site's weather table, as `capacity_factors` takes them;
+- a table of observed generation;
+- the keyword `capacity`: the capacity online (MW) in each hour, as a table like `online_capacity`'s; without it, the
+  fit builds one from the site table's `capacity`, `online_date` and `retirement_date`.
+
+The table of observed generation has `generation` and one of three columns that set its periods: `time` for hours (on
+the weather's UTC time stamps, with `generation` in MW), `month` for months or `year` for years (UTC calendar months and
+years, with `generation` in MWh). An optional `site` column says which sites each row covers: a site's `name`, a vector
+of names, or `missing` for the whole fleet, the default. A table can mix rows for single plants, groups of plants and
+the whole fleet, and rows can overlap: an hour that falls in two rows counts in each. The simulated generation of a row
+is the sum, over the hours of its period and the sites it covers, of capacity online times capacity factor. A fit uses
+the rows whose period lies in the weather. For a month or a year, the weather must cover every hour of it; partly
+covered months and years are left out, with a warning. Weather with 29 February dropped therefore loses the February of
+each leap year from a monthly table, and each leap year from an annual one. A fit also leaves out rows whose generation
+is missing, and rows with missing weather at a site that the row covers and that is online. An hourly table can have
+gaps; hours without a row are not used.
+
+`fit_wind` has two methods:
+1. `method = :energy`, the default, is Staffell and Pfenninger's (2016, section 3.2) correction. The bias ε is the ratio
+   of the observed to the simulated generation summed over the fitted rows (their eq. 2). Every site gets
+   a = 0.6 ε + 0.2 (their eq. 6), a relation they chose for simplicity and to reduce the likelihood of over-fitting; it
+   needs only the long-run observed output. Each site's b is the one for which its generation from the corrected speeds
+   (their eq. 5) is ε times its uncorrected generation (their eq. 4), both summed over the hours of the rows that cover
+   the site, with each hour weighted by the capacity online. The package finds b by bisection. The offset b differs from
+   site to site, since it depends on the turbine and the distribution of wind speeds. `calibrate_wind` applies a fitted
+   ε to other sites, computing each site's b over its weather table's hours. Since b depends on the hours it is computed
+   over, call `calibrate_wind` once on the whole weather record rather than year by year. Staffell and Pfenninger split
+   a country's bias between onshore and offshore farms (their eq. 3); here each fleet is one kind of plant, and eq. 3
+   isn't used.
+2. `method = :least_squares` fits one a and one b for the whole fleet that minimize the sum of squared differences
+   between the observed and simulated generation of the rows. Staffell and Pfenninger mention fitting a and b to
+   minimize the error in seasonal or hourly capacity factors, or in their distribution, but don't do it (section 3.2).
+   This method needs hourly observations. It searches for a in [0.2, 2], and for b in [-5, 5] m/s at each trial value of
+   a (the keywords `scale_bounds` and `offset_bounds`), by golden-section search, which assumes that the sum of squares
+   has a single minimum in each interval.
+
+`fit_pv` finds the `ghi_scale` for which the simulated generation, summed over the fitted rows, equals the observed
+generation. Pfenninger and Staffell (2016, Energy 114:1251-1265, doi:10.1016/j.energy.2016.08.060, section
+3.4) correct PV output by multiplying the simulated capacity factors by a factor; scaling the irradiance instead keeps
+the correction on the weather, like the wind correction, and the output within the inverter's rating.
+
+Each fit returns the terms, ε, and a table of the observed, uncorrected and corrected generation of each fitted row.
+
+This example fits the wind correction to synthetic weather and observations, then applies it to a new site:
+
+```julia
+using RenewableCF, DataFrames, Dates
+
+# the existing fleet: two plants with NREL's composite power curves; the second came online in July 2019
+fleet = site_table(DataFrame(name = ["plant_1", "plant_2"], kind = "onshore_wind", latitude = [42.6, 42.9],
+                             longitude = [-75.9, -76.4],
+                             turbine = ["IEC_Class2_Normalized_Industry_Composite",
+                                        "IEC_Class3_Normalized_Industry_Composite"],
+                             hub_height = [80.0, 90.0], capacity = [100.0, 78.0],
+                             online_date = [missing, Date(2019, 7, 1)]))
+
+# a year of synthetic weather at both plants, in place of a weather dataset's
+t = collect(DateTime(2019, 1, 1):Hour(1):DateTime(2019, 12, 31, 23))
+cell = DataFrame(time = t, wind_speed = 5 .+ 3 .* sin.(2π .* (1:8760) ./ 24) .* cos.(2π .* (1:8760) ./ 113),
+                 temperature = fill(283.0, 8760), pressure = fill(99000.0, 8760))
+weather = Dict("plant_1" => cell, "plant_2" => cell)
+
+# observed monthly generation (MWh), in place of EIA-923's
+observed = DataFrame(month = Date(2019, 1):Month(1):Date(2019, 12),
+                     generation = [fill(18_000.0, 6); fill(32_000.0, 6)])
+
+fit = fit_wind(fleet, weather, observed; profile = PowerLaw(), wind_height = 10)
+fit.epsilon       # 0.606
+fit.speed_scale   # 0.564
+fit.speed_offset  # [1.69, 1.62] m/s
+
+# the same correction for a new site with another turbine
+new = site_table(DataFrame(name = ["new_1"], kind = "onshore_wind", latitude = [42.7], longitude = [-75.5]))
+new = calibrate_wind(new, Dict("new_1" => cell), fit.epsilon; profile = PowerLaw(), wind_height = 10)
+new.speed_offset  # [1.76] m/s
+```
+
 ## Checks against pvlib and windpowerlib
 
 Largest differences from the Python libraries the package follows, on the tests' synthetic inputs (measured 12
@@ -173,6 +269,7 @@ There is no separate API documentation. Each exported function has a docstring. 
 | `src/solar/pvsystem.jl` | cell temperature, DC output, inverter |
 | `src/solar/solar.jl` | the sun's position; a PV plant's capacity factors |
 | `src/capacity_factors.jl` | capacity factors of every site in a site table |
+| `src/calibration.jl` | capacity online; fitting the calibration terms to observed generation |
 | `src/sienna.jl` | ACORN's series format |
 
 RenewableCF.jl is released under the MIT license (`LICENSE`). The functions in `src/solar/` follow pvlib's
