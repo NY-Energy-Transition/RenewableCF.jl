@@ -28,13 +28,13 @@ Hourly capacity factors (AC output over AC rating) of the PV plant `site` (a row
 `sun_offset` shifts the time at which the sun's position is computed: `Minute(0)` for irradiance at the time stamp (an
 instantaneous value), `Minute(-30)` for a mean over the hour ending at the time stamp.
 
-Each hour: GHI times the site's `ghi_scale` (calibration); the sun's position ([`sun_position`](@ref)); DNI and DHI;
-the orientation of the modules (fixed at the site's `tilt` and `azimuth`, or a single-axis tracker,
-[`singleaxis`](@ref)); plane-of-array irradiance from the beam, the sky (by the site's `transposition`: [`perez`](@ref),
-[`haydavies`](@ref) or [`isotropic`](@ref)) and the ground ([`ground_diffuse`](@ref)); reflection losses on the beam
-([`iam_physical`](@ref)); cell temperature ([`faiman`](@ref)); DC output of an array `dc_ac_ratio` times the AC rating
-([`pvwatts_dc`](@ref)) less the site's `losses`; and the inverter ([`pvwatts_inverter`](@ref)), which clips at the AC
-rating. Hours with the sun below the horizon give 0.
+Each hour: GHI times the site's `ghi_scale` (the calibration, which [`fit_pv`](@ref) fits); the sun's position
+([`sun_position`](@ref)); DNI and DHI; the orientation of the modules (fixed at the site's `tilt` and `azimuth`, or a
+single-axis tracker, [`singleaxis`](@ref)); plane-of-array irradiance from the beam, the sky (by the site's
+`transposition`: [`perez`](@ref), [`haydavies`](@ref) or [`isotropic`](@ref)) and the ground ([`ground_diffuse`](@ref));
+reflection losses on the beam ([`iam_physical`](@ref)); cell temperature ([`faiman`](@ref)); DC output of an array
+`dc_ac_ratio` times the AC rating ([`pvwatts_dc`](@ref)) less the site's `losses`; and the inverter
+([`pvwatts_inverter`](@ref)), which clips at the AC rating. Hours with the sun below the horizon give 0.
 """
 function solar_capacity_factor(site, w; sun_offset::Period = Minute(0))
     h = _pv_hours(site, w; sun_offset = sun_offset)

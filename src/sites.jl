@@ -26,7 +26,8 @@ const PV_DEFAULTS = (
                       gcr = 0.3, backtrack = true),
 )
 
-# Columns every kind can carry, with the default when they are absent: calibration terms (no function fits them yet).
+# Columns every kind can carry, with the default when they are absent: calibration terms (fit_wind and fit_pv fit
+# them; calibrate_wind sets the wind terms from a fitted bias).
 const CALIBRATION_DEFAULTS = (speed_scale = 1.0, speed_offset = 0.0, ghi_scale = 1.0)
 
 """
@@ -45,9 +46,11 @@ east). Optional columns, by kind, with their defaults when a column is absent or
   coverage ratio; 0.3), `backtrack` (true), `dc_ac_ratio` (1.1), `inverter_efficiency` (0.96), `gamma_pdc`
   (temperature coefficient of power, 1/°C; -0.0037), `losses` (DC losses, fraction; PVWatts' 0.1408), `albedo`
   (0.25), `transposition` (`"perez"`, `"haydavies"` or `"isotropic"`).
-- every kind: `speed_scale` and `speed_offset` (wind; 1 and 0) and `ghi_scale` (PV; 1), the calibration terms.
+- every kind: `speed_scale` and `speed_offset` (wind; 1 and 0) and `ghi_scale` (PV; 1), the calibration terms, which
+  [`fit_wind`](@ref) and [`fit_pv`](@ref) fit and [`calibrate_wind`](@ref) sets from a fitted bias.
 
-Columns that don't apply to a row's kind are `missing` in that row.
+Columns that don't apply to a row's kind are `missing` in that row. Other columns are kept; the fits read `capacity`,
+`online_date` and `retirement_date` (see [`online_capacity`](@ref)).
 """
 function site_table(sites)
     df = DataFrame(sites; copycols = true)
