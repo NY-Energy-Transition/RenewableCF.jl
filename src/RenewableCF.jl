@@ -25,6 +25,7 @@ export projected_solar_zenith_angle, tracker_surface, singleaxis
 export faiman, pvwatts_dc, pvwatts_inverter
 export sun_position, solar_capacity_factor, pv_output
 export capacity_factors, standard_hours, write_sienna_series
+export online_capacity, fit_wind, calibrate_wind, fit_pv
 
 include("sites.jl")
 include("grid.jl")
@@ -37,6 +38,7 @@ include("solar/orientation.jl")
 include("solar/pvsystem.jl")
 include("solar/solar.jl")
 include("capacity_factors.jl")
+include("calibration.jl")
 include("sienna.jl")
 
 end
