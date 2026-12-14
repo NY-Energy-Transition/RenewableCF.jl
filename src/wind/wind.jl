@@ -29,9 +29,11 @@ per hour and these columns:
   the site's `roughness_length` is used.
 
 Each hour: wind speed at the site's hub height from `profile` (a [`WindProfile`](@ref)); the calibration
-u' = max(speed_scale u + speed_offset, 0) with the site's terms; with `density`, the IEC 61400-12-1 correction for air
-density at hub height ([`air_density`](@ref), [`density_corrected_speed`](@ref)); the turbine's power curve, smoothed
-for a fleet of turbines with `smoothing` ([`fleet_curve`](@ref)); and the site's `losses`. A missing input gives `NaN`.
+u' = max(speed_scale u + speed_offset, 0) with the site's terms ([`fit_wind`](@ref) fits them to a fleet's
+generation, and [`calibrate_wind`](@ref) sets them from a fitted bias); with `density`, the IEC 61400-12-1 correction
+for air density at hub height ([`air_density`](@ref), [`density_corrected_speed`](@ref)); the turbine's power curve,
+smoothed for a fleet of turbines with `smoothing` ([`fleet_curve`](@ref)); and the site's `losses`. A missing input
+gives `NaN`.
 """
 function wind_capacity_factor(site, w; profile::WindProfile, wind_height::Real, upper_height = nothing,
                               density::Bool = true, smoothing::Bool = true)
