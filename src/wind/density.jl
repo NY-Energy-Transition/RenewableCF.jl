@@ -27,4 +27,6 @@ end
 The wind speed at which a power curve measured at the standard density (1.225 kg/m^3) gives a pitch-regulated
 turbine's output at density `rho`: u (rho / 1.225)^(1/3), the normalization of IEC 61400-12-1.
 """
-density_corrected_speed(u, ρ) = u * (ρ / RHO_STANDARD)^(1 / 3)
+density_corrected_speed(u, ρ) = u * _density_factor(ρ)
+
+_density_factor(ρ) = (ρ / RHO_STANDARD)^(1 / 3)

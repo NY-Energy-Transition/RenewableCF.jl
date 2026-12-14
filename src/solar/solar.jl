@@ -37,15 +37,9 @@ the orientation of the modules (fixed at the site's `tilt` and `azimuth`, or a s
 rating. Hours with the sun below the horizon give 0.
 """
 function solar_capacity_factor(site, w; sun_offset::Period = Minute(0))
-    site.kind in PV_KINDS || throw(ArgumentError("site $(site.name) is not a PV plant"))
-    times = DateTime.(getproperty(w, :time))
-    sun = sun_position(site.latitude, site.longitude, times; offset = sun_offset)
-    ghi = _column(w, :ghi) .* site.ghi_scale
-    dni = _has(w, :dni) ? _column(w, :dni) .* site.ghi_scale : nothing
-    dhi = _has(w, :dhi) ? _column(w, :dhi) .* site.ghi_scale : nothing
-    doy = dayofyear.(times .+ sun_offset)
-    return pv_output(site, ghi, _column(w, :temperature) .- 273.15, _column(w, :wind_speed), doy, sun.zenith,
-                     sun.apparent_zenith, sun.azimuth; dni = dni, dhi = dhi)
+    h = _pv_hours(site, w; sun_offset = sun_offset)
+    s = Float64(site.ghi_scale)
+    return [_pv_cf(h, i, s) for i in eachindex(h.ghi)]
 end
 
 """
@@ -57,44 +51,101 @@ temperature in °C. Exposed so that the tests can feed it pvlib's solar position
 """
 function pv_output(site, ghi, temp_air, wind_speed, doy, zenith, apparent_zenith, azimuth; dni = nothing,
                    dhi = nothing)
+    h = _pv_hours(site, ghi, temp_air, wind_speed, doy, zenith, apparent_zenith, azimuth; dni = dni, dhi = dhi)
+    return [_pv_cf(h, i, 1.0) for i in eachindex(h.ghi)]
+end
+
+# The steps of solar_capacity_factor that don't depend on the calibration, computed once for every hour: the sun's
+# position and the extraterrestrial irradiance; the modules' tilt, azimuth and angle of incidence; the projection of
+# the beam on the modules; the reflection losses; and the air mass. Irradiance is kept unscaled. A fit of ghi_scale
+# reapplies only _pv_cf.
+struct _PVHours
+    transposition::Symbol
+    albedo::Float64
+    dc_ac_ratio::Float64
+    gamma_pdc::Float64
+    losses::Float64
+    inverter_efficiency::Float64
+    ghi::Vector{Float64}
+    dni::Union{Nothing, Vector{Float64}}
+    dhi::Union{Nothing, Vector{Float64}}
+    temp_air::Vector{Float64}
+    wind_speed::Vector{Float64}
+    zenith::Vector{Float64}
+    apparent_zenith::Vector{Float64}
+    azimuth::Vector{Float64}
+    dni_extra::Vector{Float64}
+    tilt::Vector{Float64}
+    surface_azimuth::Vector{Float64}
+    aoi::Vector{Float64}
+    projection::Vector{Float64}
+    iam::Vector{Float64}
+    airmass::Vector{Float64}
+end
+
+function _pv_hours(site, w; sun_offset::Period = Minute(0))
+    site.kind in PV_KINDS || throw(ArgumentError("site $(site.name) is not a PV plant"))
+    times = DateTime.(getproperty(w, :time))
+    sun = sun_position(site.latitude, site.longitude, times; offset = sun_offset)
+    dni = _has(w, :dni) ? _column(w, :dni) : nothing
+    dhi = _has(w, :dhi) ? _column(w, :dhi) : nothing
+    doy = dayofyear.(times .+ sun_offset)
+    return _pv_hours(site, _column(w, :ghi), _column(w, :temperature) .- 273.15, _column(w, :wind_speed), doy,
+                     sun.zenith, sun.apparent_zenith, sun.azimuth; dni = dni, dhi = dhi)
+end
+
+function _pv_hours(site, ghi, temp_air, wind_speed, doy, zenith, apparent_zenith, azimuth; dni = nothing,
+                   dhi = nothing)
     n = length(ghi)
-    out = zeros(n)
     tracking = site.tracking == "single_axis"
+    dni_extra, tilt, surface_azimuth, angle, projection, iam, airmass = (fill(NaN, n) for _ in 1:7)
     for i in 1:n
-        if isnan(ghi[i])
-            out[i] = NaN
-            continue
-        elseif apparent_zenith[i] > 90 || ghi[i] <= 0
-            continue  # night, or no irradiance: 0
-        end
-        dni_extra = extra_radiation(doy[i])
-        b, d = if dni === nothing
-            e = erbs(ghi[i], zenith[i], dni_extra)
-            (e.dni, e.dhi)
-        else
-            (dni[i], dhi[i])
-        end
-        tilt, surf_az, angle = if tracking
+        apparent_zenith[i] > 90 && continue  # night: _pv_cf gives 0 without these
+        dni_extra[i] = extra_radiation(doy[i])
+        tilt[i], surface_azimuth[i], angle[i] = if tracking
             t = singleaxis(apparent_zenith[i], azimuth[i]; axis_tilt = site.tilt, axis_azimuth = site.azimuth,
                            max_angle = site.max_angle, backtrack = site.backtrack, gcr = site.gcr)
             (t.tilt, t.azimuth, t.aoi)
         else
             (site.tilt, site.azimuth, aoi(site.tilt, site.azimuth, apparent_zenith[i], azimuth[i]))
         end
-        beam = max(b * aoi_projection(tilt, surf_az, apparent_zenith[i], azimuth[i]), 0.0)
-        sky = if site.transposition == "perez"
-            perez(tilt, surf_az, d, b, dni_extra, apparent_zenith[i], azimuth[i],
-                  relative_airmass(apparent_zenith[i]))
-        elseif site.transposition == "haydavies"
-            haydavies(tilt, surf_az, d, b, dni_extra, apparent_zenith[i], azimuth[i])
-        else
-            isotropic(tilt, d)
-        end
-        ground = ground_diffuse(tilt, ghi[i], site.albedo)
-        effective = beam * iam_physical(angle) + sky + ground
-        t_cell = faiman(beam + sky + ground, temp_air[i], wind_speed[i])
-        pdc = pvwatts_dc(effective, t_cell, site.dc_ac_ratio, site.gamma_pdc) * (1 - site.losses)
-        out[i] = pvwatts_inverter(pdc, 1 / site.inverter_efficiency; eta_inv_nom = site.inverter_efficiency)
+        projection[i] = aoi_projection(tilt[i], surface_azimuth[i], apparent_zenith[i], azimuth[i])
+        iam[i] = iam_physical(angle[i])
+        airmass[i] = relative_airmass(apparent_zenith[i])
     end
-    return out
+    f(x) = x === nothing ? nothing : Vector{Float64}(x)
+    return _PVHours(Symbol(site.transposition), site.albedo, site.dc_ac_ratio, site.gamma_pdc, site.losses,
+                    site.inverter_efficiency, f(ghi), f(dni), f(dhi), f(temp_air), f(wind_speed), f(zenith),
+                    f(apparent_zenith), f(azimuth), dni_extra, tilt, surface_azimuth, angle, projection, iam, airmass)
+end
+
+# AC output over AC rating in hour i, with GHI (and DNI and DHI, if given) times ghi_scale s.
+function _pv_cf(h::_PVHours, i::Integer, s::Float64)
+    ghi = h.ghi[i] * s
+    if isnan(ghi)
+        return NaN
+    elseif h.apparent_zenith[i] > 90 || ghi <= 0
+        return 0.0  # night, or no irradiance
+    end
+    dni_extra = h.dni_extra[i]
+    b, d = if h.dni === nothing
+        e = erbs(ghi, h.zenith[i], dni_extra)
+        (e.dni, e.dhi)
+    else
+        (h.dni[i] * s, h.dhi[i] * s)
+    end
+    tilt, surf_az, zen, az = h.tilt[i], h.surface_azimuth[i], h.apparent_zenith[i], h.azimuth[i]
+    beam = max(b * h.projection[i], 0.0)
+    sky = if h.transposition === :perez
+        perez(tilt, surf_az, d, b, dni_extra, zen, az, h.airmass[i])
+    elseif h.transposition === :haydavies
+        haydavies(tilt, surf_az, d, b, dni_extra, zen, az)
+    else
+        isotropic(tilt, d)
+    end
+    ground = ground_diffuse(tilt, ghi, h.albedo)
+    effective = beam * h.iam[i] + sky + ground
+    t_cell = faiman(beam + sky + ground, h.temp_air[i], h.wind_speed[i])
+    pdc = pvwatts_dc(effective, t_cell, h.dc_ac_ratio, h.gamma_pdc) * (1 - h.losses)
+    return pvwatts_inverter(pdc, 1 / h.inverter_efficiency; eta_inv_nom = h.inverter_efficiency)
 end

@@ -35,6 +35,24 @@ for a fleet of turbines with `smoothing` ([`fleet_curve`](@ref)); and the site's
 """
 function wind_capacity_factor(site, w; profile::WindProfile, wind_height::Real, upper_height = nothing,
                               density::Bool = true, smoothing::Bool = true)
+    h = _wind_hours(site, w; profile = profile, wind_height = wind_height, upper_height = upper_height,
+                    density = density, smoothing = smoothing)
+    a, b = Float64(site.speed_scale), Float64(site.speed_offset)
+    return [_wind_cf(h, i, a, b) for i in eachindex(h.speed)]
+end
+
+# The steps of wind_capacity_factor that don't depend on the calibration, computed once for every hour: the wind
+# speed at hub height, and the factor (rho / 1.225)^(1/3) of the density correction (empty without it). A fit of
+# speed_scale and speed_offset reapplies only _wind_cf.
+struct _WindHours
+    curve::PowerCurve
+    losses::Float64
+    speed::Vector{Float64}
+    density::Vector{Float64}
+end
+
+function _wind_hours(site, w; profile::WindProfile, wind_height::Real, upper_height = nothing, density::Bool = true,
+                     smoothing::Bool = true)
     site.kind in WIND_KINDS || throw(ArgumentError("site $(site.name) is not a wind plant"))
     curve = smoothing ? fleet_curve(site.turbine) : turbine_curve(site.turbine)
     u = _column(w, :wind_speed)
@@ -58,24 +76,29 @@ function wind_capacity_factor(site, w; profile::WindProfile, wind_height::Real, 
         nothing
     end
 
-    if density
-        T = _column(w, :temperature)
-        p = _column(w, :pressure)
-        q = _has(w, :specific_humidity) ? _column(w, :specific_humidity) : zeros(n)
-    end
-
-    cf = Vector{Float64}(undef, n)
+    speed = Vector{Float64}(undef, n)
     for i in 1:n
         kw = (u_upper = u_upper === nothing ? NaN : u_upper[i],
               z_upper = upper_height === nothing ? NaN : Float64(upper_height),
               z0 = z0 === nothing ? NaN : z0[i],
               L = L === nothing ? NaN : L[i])
-        v = hub_speed(profile, u[i], Float64(wind_height), z_hub; kw...)
-        v = max(site.speed_scale * v + site.speed_offset, 0.0)
-        if density
-            v = density_corrected_speed(v, air_density(T[i], p[i], z_hub; specific_humidity = q[i]))
-        end
-        cf[i] = (1 - site.losses) * power_fraction(curve, v)
+        speed[i] = hub_speed(profile, u[i], Float64(wind_height), z_hub; kw...)
     end
-    return cf
+    factor = Float64[]
+    if density
+        T = _column(w, :temperature)
+        p = _column(w, :pressure)
+        q = _has(w, :specific_humidity) ? _column(w, :specific_humidity) : zeros(n)
+        factor = [_density_factor(air_density(T[i], p[i], z_hub; specific_humidity = q[i])) for i in 1:n]
+    end
+    return _WindHours(curve, Float64(site.losses), speed, factor)
+end
+
+# Capacity factor in hour i with speed_scale a and speed_offset b.
+function _wind_cf(h::_WindHours, i::Integer, a::Float64, b::Float64)
+    v = max(a * h.speed[i] + b, 0.0)
+    if !isempty(h.density)
+        v = v * h.density[i]
+    end
+    return (1 - h.losses) * power_fraction(h.curve, v)
 end
