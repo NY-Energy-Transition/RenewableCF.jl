@@ -202,15 +202,18 @@ end
 Fit one DC loss (the site table's `losses`, a fraction of DC output) for a fleet of PV plants (all of one kind) to the
 fleet's observed generation: the loss for which the fleet's simulated generation, summed over the fitted rows, equals
 the observed generation, found by bisection in [0, 1). The arguments are as in [`fit_pv`](@ref). Irradiance is taken
-as the weather gives it, without the site table's `ghi_scale`: this fit is for weather whose irradiance has been
-corrected already (for instance by [`correct_ghi`](@ref)), and it puts the remaining bias in the plants rather than
-in the weather. The fitted loss replaces each site's own.
+as the weather gives it, without the site table's `ghi_scale` (a warning says so if a site's isn't 1): this fit is for
+weather whose irradiance has been corrected already (for instance by [`correct_ghi`](@ref)), and it puts the
+remaining bias in the plants rather than in the weather. For hour means stamped at the end of the hour, as
+`correct_ghi` takes them, give `sun_offset = Minute(-30)`. The fitted loss replaces each site's own.
 
 Returns a named tuple with fields `epsilon` (the observed over the simulated generation with each site's own `losses`),
 `losses` and `series` (as in [`fit_wind`](@ref), with `uncorrected` the generation with each site's own `losses`).
 Throws if no loss in [0, 1) gives the observed generation.
 """
 function fit_pv_losses(sites, weather::AbstractDict, observed; capacity = nothing, sun_offset::Period = Minute(0))
+    _has(sites, :ghi_scale) && any(x -> !ismissing(x) && x != 1, sites.ghi_scale) &&
+        @warn "fit_pv_losses ignores the site table's ghi_scale; capacity_factors applies it, so set it to 1"
     f = _fleet((s, w) -> _pv_hours(s, w; sun_offset = sun_offset), sites, weather, observed, capacity, PV_KINDS, 1.0)
     uncorrected = _series(f, 1.0)
     ε = _bias(f, uncorrected)

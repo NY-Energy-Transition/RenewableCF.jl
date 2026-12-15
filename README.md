@@ -245,19 +245,18 @@ month by month. They need only hourly GHI, times and places, so they apply to an
 - `correct_ghi(mapping, ghi, times, latitude, longitude)` corrects one place's series by quantile delta mapping
   (Cannon, Sobie and Murdock 2015, doi:10.1175/JCLI-D-14-00754.1) in its ratio form: a kc value x at quantile level
   τ of its own series becomes Q_obs(τ) x / Q_ref(τ), with Q_obs and Q_ref interpolated linearly between the stored
-  quantiles and held at the end quantiles beyond them. On the product's series that the mapping was fitted to, this
-  is quantile mapping; on another period or climate, it keeps the series' departure from the reference at each
+  quantiles and held at the end quantiles beyond them. On the pooled product sample that the mapping was fitted to,
+  this is quantile mapping; a single place, period or climate keeps its departure from the pooled sample at each
   quantile. Corrected kc is capped at the month's largest observed kc. Hours with the sun up but cos z below 0.15 take
   the month's ratio of corrected to uncorrected GHI over the reference's hours with cos z from 0.15 to 0.30.
 - `kc_mapping_table` and `KcMapping(table)` write a mapping as a table and read it back.
 
 The correction expects hour means stamped at the end of their hour: `hour_means` makes them from instantaneous
-values (given the times, it starts afresh after a gap), and `capacity_factors` then needs `sun_offset = Minute(-30)`.
-It corrects GHI only: drop DNI and DHI from the weather table, so that the PV model splits the corrected GHI by Erbs
-et al. (1982). After the correction,
-`fit_pv_losses` fits one DC loss for a fleet to its observed generation, as `fit_pv` fits `ghi_scale`, and the
-fitted loss becomes the site table's `losses`; it takes up the bias that remains, in the plants rather than in the
-weather.
+values (given the times, it starts afresh after a gap), and `capacity_factors` and `fit_pv_losses` then need
+`sun_offset = Minute(-30)`. It corrects GHI only: drop DNI and DHI from the weather table, so that the PV model splits
+the corrected GHI by Erbs et al. (1982). After the correction, `fit_pv_losses` fits one DC loss for a fleet to its
+observed generation, as `fit_pv` fits `ghi_scale`, and the fitted loss becomes the site table's `losses`; it takes up
+the bias that remains, in the plants rather than in the weather. Leave `ghi_scale` at 1 with corrected weather.
 
 ## Checks against pvlib and windpowerlib
 
