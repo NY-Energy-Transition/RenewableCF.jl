@@ -26,6 +26,8 @@ export faiman, pvwatts_dc, pvwatts_inverter
 export sun_position, solar_capacity_factor, pv_output
 export capacity_factors, standard_hours, write_sienna_series
 export online_capacity, fit_wind, calibrate_wind, fit_pv, fit_pv_losses
+export clearsky_haurwitz, hour_means, kc_table, KcMapping, fit_kc_mapping, apply_kc_mapping, correct_ghi,
+       kc_mapping_table
 
 include("sites.jl")
 include("grid.jl")
@@ -37,6 +39,7 @@ include("solar/irradiance.jl")
 include("solar/orientation.jl")
 include("solar/pvsystem.jl")
 include("solar/solar.jl")
+include("solar/clearsky.jl")
 include("capacity_factors.jl")
 include("calibration.jl")
 include("sienna.jl")
