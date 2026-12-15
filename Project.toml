@@ -1,7 +1,7 @@
 name = "RenewableCF"
 uuid = "835a4650-c2b3-47d5-82c3-4bccdd276ff2"
 authors = ["Vivek Srikrishnan"]
-version = "0.1.1"
+version = "0.2.0"
 
 [deps]
 CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
