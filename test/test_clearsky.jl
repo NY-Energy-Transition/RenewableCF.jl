@@ -62,10 +62,36 @@
         c2 = apply_kc_mapping(m, 1.1 .* ref.kc, ref.month)
         j = findall(isfinite.(c) .& (1.1 .* c .< m.kc_max[ref.month] .- 0.01))
         @test c2[j] ≈ 1.1 .* c[j] rtol = 1e-8
-        # a short series takes its quantile levels from the reference's
-        q = m.reference[7, 50]
-        @test apply_kc_mapping(m, [q], [7])[1] ≈ m.observed[7, 50] * q / m.reference[7, 50]
+        # too short a series for its own quantiles
+        @test_throws ArgumentError apply_kc_mapping(m, [m.reference[7, 50]], [7])
         @test_throws ArgumentError apply_kc_mapping(m, [0.5, 0.6], [7])
+    end
+
+    @testset "quantile delta mapping, nonlinear and by month" begin
+        # observed kc a different power of the product's in each month: the correction depends on the quantile level
+        # and the month, so a wrong level or month shows
+        g(k, mo) = k^(1 + 0.05mo)
+        obs2 = transform(ref, [:kc, :month] => ByRow(g) => :kc)
+        m2 = fit_kc_mapping(obs2, ref; window = 0)
+        # 1.1 x has, in its own series, the quantile level of x in the reference
+        y = apply_kc_mapping(m2, 1.1 .* ref.kc, ref.month)
+        e = 1.1 .* g.(ref.kc, ref.month)
+        ok = isfinite.(y) .& (0.2 .<= ref.kc .<= 0.95) .& (e .< m2.kc_max[ref.month] .- 0.01)
+        @test maximum(abs.(y[ok] .- e[ok])) < 0.005
+        b = (ref.month .== 7) .& (0.15 .<= ref.cos_zenith .< 0.30) .& isfinite.(ref.kc)
+        low = sum(g.(ref.kc[b], 7) .* ref.clearsky[b]) / sum(ref.kc[b] .* ref.clearsky[b])
+        @test m2.low_sun[7] ≈ low atol = 0.002
+        # a reference with zeros among its lowest 1 % can't be divided by
+        zeros_ref = copy(ref)
+        jan = findall((zeros_ref.month .== 1) .& isfinite.(zeros_ref.kc))
+        zeros_ref.kc[jan[1:ceil(Int, 0.02 * length(jan))]] .= 0
+        @test_throws ArgumentError fit_kc_mapping(obs, zeros_ref; window = 0)
+        # values tied at a quantile take the middle of the levels the tie spans
+        tied = [fill(0.6, 400); collect(range(0.1, 0.59; length = 300)); collect(range(0.61, 1.0; length = 300))]
+        q = quantile(tied, m.probs)
+        τ = RenewableCF._tau(q, m.probs, 0.6)
+        @test τ ≈ (m.probs[findfirst(==(0.6), q)] + m.probs[findlast(==(0.6), q)]) / 2
+        @test 0.4 < τ < 0.6
     end
 
     @testset "corrected GHI" begin
@@ -89,5 +115,7 @@
             @test getfield(back, f) == getfield(m, f)
         end
         @test_throws ArgumentError KcMapping(filter(r -> r.month != 4, tab))
+        shuffled = tab[reverse(1:nrow(tab)), :]
+        @test KcMapping(shuffled).observed == m.observed
     end
 end

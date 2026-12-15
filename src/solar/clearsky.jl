@@ -4,7 +4,7 @@
 const KC_MIN_COS = 0.15                       # hours with a lower cos(zenith) at their middle have no kc
 const KC_BAND = (0.15, 0.30)                  # the cos(zenith) band whose correction low-sun hours take
 const KC_PROBS = collect(0.01:0.01:0.99)      # the quantiles of a mapping
-const KC_MIN_HOURS = 200                      # fewer hours in a month's window: plain quantile mapping
+const KC_MIN_HOURS = 200                      # fewer hours with a kc in a month's window: too few for quantiles
 
 """
     clearsky_haurwitz(cos_zenith) -> Float64
@@ -38,7 +38,7 @@ end
 
 The clear-sky index of a series of hourly GHI (W/m^2) at one place: a table with `time`, `month` (the UTC month of the
 sun's position), `cos_zenith`, `clearsky` ([`clearsky_haurwitz`](@ref)), `ghi` and `kc` (GHI over clear-sky GHI, `NaN`
-in hours whose `cos_zenith` is below `min_cos` and where GHI is missing). The sun's position is taken at `times` plus
+in hours whose `cos_zenith` is below `min_cos` or whose GHI is missing). The sun's position is taken at `times` plus
 `sun_offset`: `Minute(-30)`, the default, for hour means stamped at the end of their hour.
 
 The tables of several places and of ground stations can be stacked (`vcat`) into the samples that
@@ -78,24 +78,29 @@ end
 
 _window(m, w) = Set(mod1.((m - w):(m + w), 12))
 
-# piecewise-linear interpolation through knots (xk increasing), constant beyond the end knots
+# piecewise-linear interpolation through knots (xk strictly increasing), constant beyond the end knots
 function _interp(xk, yk, x)
     x <= xk[1] && return Float64(yk[1])
     x >= xk[end] && return Float64(yk[end])
     i = searchsortedlast(xk, x)
-    xk[i + 1] == xk[i] && return Float64(yk[i])
     return yk[i] + (yk[i + 1] - yk[i]) * (x - xk[i]) / (xk[i + 1] - xk[i])
 end
 
-# quantiles at probs of the finite kc values in months `ms`, with tied knots spread to the next float up
+# the quantile level of x in a series whose quantiles at `probs` are `q` (nondecreasing): linear between quantiles, the
+# middle of the levels that a run of equal quantiles spans if x equals them, and the end levels beyond the ends
+function _tau(q, probs, x)
+    x < q[1] && return Float64(probs[1])
+    x > q[end] && return Float64(probs[end])
+    lo, hi = searchsortedfirst(q, x), searchsortedlast(q, x)
+    lo <= hi && return (probs[lo] + probs[hi]) / 2
+    return probs[hi] + (probs[lo] - probs[hi]) * (x - q[hi]) / (q[lo] - q[hi])
+end
+
+# quantiles at probs of the finite kc values in months `ms`, and their number
 function _knots(kc, months, ms, probs)
     x = [k for (k, m) in zip(kc, months) if m in ms && isfinite(k)]
     isempty(x) && return nothing, 0
-    q = quantile(x, probs)
-    for i in 2:length(q)
-        q[i] <= q[i - 1] && (q[i] = nextfloat(q[i - 1]))
-    end
-    return q, length(x)
+    return quantile(x, probs), length(x)
 end
 
 """
@@ -111,8 +116,10 @@ below `min_cos` are left out.
 
 [`correct_ghi`](@ref) applies the mapping by quantile delta mapping (Cannon, Sobie and Murdock 2015,
 doi:10.1175/JCLI-D-14-00754.1) in its ratio form. Each month also gets `kc_max`, its window's largest observed kc, and
-`low_sun`, the ratio of corrected to uncorrected GHI over the reference's hours with `cos_zenith` in `band`: the factor
-that hours with the sun up but below `min_cos`, which have no kc, take.
+`low_sun`, the ratio of corrected to uncorrected GHI over the reference's hours of the month with `cos_zenith` in
+`band`, each corrected with its quantile level in the pooled reference: the factor that hours with the sun up but below
+`min_cos`, which have no kc, take. The reference's lowest quantile must be above 0, since the correction divides by
+the reference's quantiles: mark hours with the sun up and no GHI as missing rather than 0.
 """
 function fit_kc_mapping(observed, reference; probs = KC_PROBS, window::Integer = 1, min_cos::Real = KC_MIN_COS,
                         band = KC_BAND)
@@ -129,6 +136,8 @@ function fit_kc_mapping(observed, reference; probs = KC_PROBS, window::Integer =
         qr, nr = _knots(rkc, reference.month, ms, p)
         (qo === nothing || qr === nothing) &&
             throw(ArgumentError("month $m: no observed or no reference hours with cos(zenith) >= $min_cos"))
+        qr[1] > 0 || throw(ArgumentError("month $m: the reference's kc at level $(p[1]) is $(qr[1]); mark hours with " *
+                                         "the sun up and no GHI as missing"))
         obs[m, :], ref[m, :] = qo, qr
         kc_max[m] = maximum(k for (k, mo) in zip(okc, observed.month) if mo in ms && isfinite(k))
     end
@@ -149,11 +158,10 @@ end
 
 # quantile delta mapping of one kc value x in month m, given the quantiles `target` of x's own series in m's window
 function _map_kc(mp::KcMapping, m::Integer, x::Real, target)
-    τ = _interp(target, mp.probs, x)
+    τ = _tau(target, mp.probs, x)
     qo = _interp(mp.probs, view(mp.observed, m, :), τ)
     qr = _interp(mp.probs, view(mp.reference, m, :), τ)
-    y = qr > 0 ? qo * x / qr : qo
-    return clamp(y, 0.0, mp.kc_max[m])
+    return clamp(qo * x / qr, 0.0, mp.kc_max[m])
 end
 
 """
@@ -163,10 +171,10 @@ Corrected clear-sky indices: each finite value x of `kc` (with its calendar mont
 Q_obs(τ) x / Q_ref(τ), quantile delta mapping in its ratio form (Cannon et al. 2015), where τ is x's quantile level
 within the series `kc` itself (the hours of its month's window) and Q_obs and Q_ref are the mapping's quantile
 functions for that month, interpolated linearly between the levels and held at the end levels beyond them. The result
-is bounded below by 0 and above by the month's `kc_max`. On the reference series of the fit, this is plain quantile
-mapping; on another series (another place, period or climate), it keeps that series' departure from the reference at
-each quantile. A month whose window has fewer than 200 finite values of `kc` takes τ from the reference's quantiles
-instead (plain quantile mapping). `NaN` stays `NaN`.
+is bounded below by 0 and above by the month's `kc_max`. On the pooled reference sample of the fit, this is plain
+quantile mapping; on another series (one place of the sample, another period or another climate), it keeps that
+series' departure from the pooled reference at each quantile. Each month's window must hold at least 200 finite values
+of `kc`, or the series' own quantiles can't be estimated: correct at least a year at a time. `NaN` stays `NaN`.
 """
 function apply_kc_mapping(mp::KcMapping, kc::AbstractVector, months::AbstractVector)
     length(kc) == length(months) || throw(ArgumentError("kc and months differ in length"))
@@ -175,7 +183,8 @@ function apply_kc_mapping(mp::KcMapping, kc::AbstractVector, months::AbstractVec
         idx = [i for i in eachindex(kc) if months[i] == m && isfinite(kc[i])]
         isempty(idx) && continue
         target, n = _knots(kc, months, _window(m, mp.window), mp.probs)
-        n < KC_MIN_HOURS && (target = view(mp.reference, m, :))
+        n < KC_MIN_HOURS && throw(ArgumentError("month $m: $n hours with a kc in its window, fewer than " *
+                                                "$KC_MIN_HOURS; correct a longer series"))
         for i in idx
             out[i] = _map_kc(mp, m, kc[i], target)
         end
@@ -190,7 +199,7 @@ GHI (W/m^2) of one place corrected by a [`KcMapping`](@ref): hours with `cos z` 
 the clear-sky GHI times their corrected kc ([`apply_kc_mapping`](@ref), with τ from this series), hours with the sun
 up but lower get their GHI times the month's `low_sun` factor, and other hours keep their GHI. `ghi` is a series of
 hour means stamped at the end of their hour (see [`hour_means`](@ref) for a product with instantaneous values), and
-`sun_offset` is as in [`kc_table`](@ref). The series should span at least a year, so that each month's window holds
+`sun_offset` is as in [`kc_table`](@ref). The series should span a year or more, so that each month's window holds
 enough hours for its own quantiles.
 """
 function correct_ghi(mp::KcMapping, ghi::AbstractVector, times::AbstractVector, latitude::Real, longitude::Real;
@@ -226,7 +235,7 @@ end
 function KcMapping(t)
     months = Int.(t.month)
     sort(unique(months)) == 1:12 || throw(ArgumentError("a mapping table needs months 1 to 12"))
-    p = Float64.(t.prob[months .== 1])
+    p = sort(Float64.(t.prob[months .== 1]))
     n = length(p)
     obs, ref = Matrix{Float64}(undef, 12, n), Matrix{Float64}(undef, 12, n)
     kc_max, low_sun = zeros(12), zeros(12)
