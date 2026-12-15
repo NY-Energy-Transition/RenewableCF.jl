@@ -4,6 +4,10 @@
         @test clearsky_haurwitz(0.5) ≈ 549 * exp(-0.114)
         @test clearsky_haurwitz(0.0) == 0 && clearsky_haurwitz(-0.2) == 0
         @test hour_means([0, 2, 4, 6]) == [0.0, 1.0, 3.0, 5.0]
+        gap = DateTime(2020, 2, 28, 22):Hour(1):DateTime(2020, 3, 1, 1)
+        stamps = [gap[1:2]; gap[end - 1:end]]    # 29 February dropped
+        @test hour_means([0, 2, 4, 6], stamps) == [0.0, 1.0, 4.0, 5.0]
+        @test_throws ArgumentError hour_means([0, 2], stamps)
     end
 
     # two years at one place: GHI is clear-sky GHI times a kc that varies over days and weeks

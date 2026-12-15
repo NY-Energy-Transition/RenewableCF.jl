@@ -18,15 +18,19 @@ doi:10.1175/1520-0469(1945)002<0154:IIRTCA>2.0.CO;2, in the form of Reno, Hansen
 clearsky_haurwitz(cos_zenith::Real) = cos_zenith > 0 ? 1098 * cos_zenith * exp(-0.057 / cos_zenith) : 0.0
 
 """
-    hour_means(values) -> Vector{Float64}
+    hour_means(values[, times]) -> Vector{Float64}
 
-Means over hours of a series of instantaneous values at consecutive hourly time stamps: the value at each stamp becomes
-the mean of the values at the two ends of the hour that ends there. The first hour, which has no earlier value, keeps
-its own. With hour means, use the sun's position at the middle of the hour (`sun_offset = Minute(-30)`).
+Means over hours of a series of instantaneous values at hourly time stamps: the value at each stamp becomes the mean
+of the values at the two ends of the hour that ends there. Without `times`, the stamps are taken as consecutive hours.
+With `times`, a value whose stamp is not one hour after the previous one (the first, or one after a gap such as a
+dropped 29 February) keeps its own value, as does the first. With hour means, use the sun's position at the middle of
+the hour (`sun_offset = Minute(-30)`).
 """
-function hour_means(values::AbstractVector)
+function hour_means(values::AbstractVector, times = nothing)
+    times === nothing || length(times) == length(values) || throw(ArgumentError("values and times differ in length"))
     v = Float64.(values)
-    return [i == 1 ? v[1] : (v[i - 1] + v[i]) / 2 for i in eachindex(v)]
+    follows(i) = i > 1 && (times === nothing || DateTime(times[i]) - DateTime(times[i - 1]) == Hour(1))
+    return [follows(i) ? (v[i - 1] + v[i]) / 2 : v[i] for i in eachindex(v)]
 end
 
 """

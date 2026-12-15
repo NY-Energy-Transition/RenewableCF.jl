@@ -252,8 +252,9 @@ month by month. They need only hourly GHI, times and places, so they apply to an
 - `kc_mapping_table` and `KcMapping(table)` write a mapping as a table and read it back.
 
 The correction expects hour means stamped at the end of their hour: `hour_means` makes them from instantaneous
-values, and `capacity_factors` then needs `sun_offset = Minute(-30)`. It corrects GHI only: drop DNI and DHI from
-the weather table, so that the PV model splits the corrected GHI by Erbs et al. (1982). After the correction,
+values (given the times, it starts afresh after a gap), and `capacity_factors` then needs `sun_offset = Minute(-30)`.
+It corrects GHI only: drop DNI and DHI from the weather table, so that the PV model splits the corrected GHI by Erbs
+et al. (1982). After the correction,
 `fit_pv_losses` fits one DC loss for a fleet to its observed generation, as `fit_pv` fits `ghi_scale`, and the
 fitted loss becomes the site table's `losses`; it takes up the bias that remains, in the plants rather than in the
 weather.
