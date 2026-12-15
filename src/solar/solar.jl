@@ -119,8 +119,11 @@ function _pv_hours(site, ghi, temp_air, wind_speed, doy, zenith, apparent_zenith
                     f(apparent_zenith), f(azimuth), dni_extra, tilt, surface_azimuth, angle, projection, iam, airmass)
 end
 
-# AC output over AC rating in hour i, with GHI (and DNI and DHI, if given) times ghi_scale s.
-function _pv_cf(h::_PVHours, i::Integer, s::Float64)
+# AC output over AC rating in hour i, with GHI (and DNI and DHI, if given) times ghi_scale s, and DC losses `losses`
+# (the site's, by default).
+_pv_cf(h::_PVHours, i::Integer, s::Float64) = _pv_cf(h, i, s, h.losses)
+
+function _pv_cf(h::_PVHours, i::Integer, s::Float64, losses::Float64)
     ghi = h.ghi[i] * s
     if isnan(ghi)
         return NaN
@@ -146,6 +149,6 @@ function _pv_cf(h::_PVHours, i::Integer, s::Float64)
     ground = ground_diffuse(tilt, ghi, h.albedo)
     effective = beam * h.iam[i] + sky + ground
     t_cell = faiman(beam + sky + ground, h.temp_air[i], h.wind_speed[i])
-    pdc = pvwatts_dc(effective, t_cell, h.dc_ac_ratio, h.gamma_pdc) * (1 - h.losses)
+    pdc = pvwatts_dc(effective, t_cell, h.dc_ac_ratio, h.gamma_pdc) * (1 - losses)
     return pvwatts_inverter(pdc, 1 / h.inverter_efficiency; eta_inv_nom = h.inverter_efficiency)
 end

@@ -25,7 +25,7 @@ export projected_solar_zenith_angle, tracker_surface, singleaxis
 export faiman, pvwatts_dc, pvwatts_inverter
 export sun_position, solar_capacity_factor, pv_output
 export capacity_factors, standard_hours, write_sienna_series
-export online_capacity, fit_wind, calibrate_wind, fit_pv
+export online_capacity, fit_wind, calibrate_wind, fit_pv, fit_pv_losses
 
 include("sites.jl")
 include("grid.jl")

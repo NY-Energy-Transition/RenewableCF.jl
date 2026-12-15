@@ -196,6 +196,37 @@ function fit_pv(sites, weather::AbstractDict, observed; capacity = nothing, sun_
     return (epsilon = ε, ghi_scale = s, series = _series_table(f, uncorrected, _series(f, s)))
 end
 
+"""
+    fit_pv_losses(sites, weather, observed; capacity = nothing, sun_offset = Minute(0)) -> NamedTuple
+
+Fit one DC loss (the site table's `losses`, a fraction of DC output) for a fleet of PV plants (all of one kind) to the
+fleet's observed generation: the loss for which the fleet's simulated generation, summed over the fitted rows, equals
+the observed generation, found by bisection in [0, 1). The arguments are as in [`fit_pv`](@ref). Irradiance is taken
+as the weather gives it, without the site table's `ghi_scale`: this fit is for weather whose irradiance has been
+corrected already (for instance by [`correct_ghi`](@ref)), and it puts the remaining bias in the plants rather than
+in the weather. The fitted loss replaces each site's own.
+
+Returns a named tuple with fields `epsilon` (the observed over the simulated generation with each site's own `losses`),
+`losses` and `series` (as in [`fit_wind`](@ref), with `uncorrected` the generation with each site's own `losses`).
+Throws if no loss in [0, 1) gives the observed generation.
+"""
+function fit_pv_losses(sites, weather::AbstractDict, observed; capacity = nothing, sun_offset::Period = Minute(0))
+    f = _fleet((s, w) -> _pv_hours(s, w; sun_offset = sun_offset), sites, weather, observed, capacity, PV_KINDS, 1.0)
+    uncorrected = _series(f, 1.0)
+    ε = _bias(f, uncorrected)
+    target = sum(f.observed)
+    energy(keep) = sum(_series(f, _Derate(keep)))  # keep = 1 - losses: energy rises with it
+    energy(1.0) >= target || throw(ArgumentError("the fleet produces less than the observed generation with no DC " *
+                                                 "losses (observed over simulated: $(target / energy(1.0)))"))
+    keep = _bisect(energy, target, 0.0, 1.0; tol = 1e-9)
+    return (epsilon = ε, losses = 1 - keep, series = _series_table(f, uncorrected, _series(f, _Derate(keep))))
+end
+
+# DC output kept after losses (1 - losses), for a fit of the losses
+struct _Derate
+    keep::Float64
+end
+
 # A fleet over the fitted rows: each site's calibration-free inputs over the hours used, and, for each site, the
 # hours in which it is online in a row that covers it, the row each falls in, and its capacity online.
 struct _Fleet{T}
@@ -333,6 +364,7 @@ _rows(w, idx) = (; (c => getproperty(w, c)[idx] for c in Symbol.(propertynames(w
 
 _cf(h::_WindHours, i::Integer, θ::NTuple{2, Float64}) = _wind_cf(h, i, θ[1], θ[2])
 _cf(h::_PVHours, i::Integer, s::Float64) = _pv_cf(h, i, s)
+_cf(h::_PVHours, i::Integer, d::_Derate) = _pv_cf(h, i, 1.0, 1 - d.keep)
 
 _param(θ::AbstractVector, i) = θ[i]
 _param(θ, i) = θ
