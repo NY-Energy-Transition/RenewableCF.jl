@@ -165,6 +165,23 @@
         @test_throws ArgumentError fit_pv(pvs, pv_cells, transform(obs, :generation => (g -> 10 .* g) => :generation))
     end
 
+    @testset "PV DC losses" begin
+        truth = with_terms(pvs; losses = 0.22)
+        obs = DataFrame(time = t, generation = fleet_mw(truth, pv_cells))
+        for target in (obs[present, :], monthly(obs), annual(obs), site_years(truth, pv_cells))
+            r = fit_pv_losses(pvs, pv_cells, target)
+            @test r.losses ≈ 0.22 atol = 1e-7
+            @test sum(r.series.corrected) ≈ sum(target.generation) rtol = 1e-8
+        end
+        ε = sum(obs.generation) / sum(fleet_mw(pvs, pv_cells))
+        @test fit_pv_losses(pvs, pv_cells, obs).epsilon ≈ ε rtol = 1e-10
+        # the site table's ghi_scale is not applied
+        @test fit_pv_losses(with_terms(pvs; ghi_scale = 0.5), pv_cells, obs).losses ≈ 0.22 atol = 1e-7
+        # more than the fleet produces with no losses
+        @test_throws ArgumentError fit_pv_losses(pvs, pv_cells,
+                                                 transform(obs, :generation => (g -> 2 .* g) => :generation))
+    end
+
     @testset "edge cases" begin
         obs = DataFrame(time = t, generation = fleet_mw(winds, cells))
         # no overlap between the weather and the observations
