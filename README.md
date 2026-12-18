@@ -2,7 +2,7 @@
 
 RenewableCF.jl computes hourly capacity factors (output as a fraction of the plant's rating) of wind and solar
 photovoltaic (PV) plants from gridded weather data, and writes them in the series format of
-[ACORN](https://github.com/NY-Energy-Transition/ACORN.jl), a production-cost model of the New York grid.
+[ACORN](https://github.com/acorn-model/ACORN.jl), a production-cost model of the New York grid.
 
 ## Purpose
 
@@ -48,10 +48,10 @@ The parity tests' reference results (`test/reference/`) come from pvlib 0.16.1 a
 The package is not registered. Add it to a project from GitHub:
 
 ```
-julia --project=<your project> -e 'using Pkg; Pkg.add(url="https://github.com/NY-Energy-Transition/RenewableCF.jl")'
+julia --project=<your project> -e 'using Pkg; Pkg.add(url="https://github.com/acorn-model/RenewableCF.jl")'
 ```
 
-For a release, give its tag: `Pkg.add(url="https://github.com/NY-Energy-Transition/RenewableCF.jl", rev="v0.2.0")`. To
+For a release, give its tag: `Pkg.add(url="https://github.com/acorn-model/RenewableCF.jl", rev="v0.2.0")`. To
 change the package, use a local clone with `Pkg.develop(path="<path to the clone>")`.
 
 From this repository's root, `julia --project=. test/runtests.jl` runs the tests; `Pkg.test()` runs the same tests in
@@ -110,7 +110,7 @@ A site table needs `name`, `kind` (`onshore_wind`, `offshore_wind`, `utility_pv`
 
 ## Contribution Guidelines
 
-Propose changes as pull requests to https://github.com/NY-Energy-Transition/RenewableCF.jl.
+Propose changes as pull requests to https://github.com/acorn-model/RenewableCF.jl.
 
 ## API Reference
 
